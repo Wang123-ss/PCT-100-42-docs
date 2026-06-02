@@ -1,0 +1,6 @@
+{
+    "sketch": "PCT-100.ino",
+    "board": "esp32:esp32:esp32c3:CDCOnBoot=cdc",
+    "output": "build",
+    "port": ""
+}

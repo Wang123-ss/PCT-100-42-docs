@@ -1,0 +1,51 @@
+{
+  "configurations": [
+    {
+      "name": "Win32",
+      "compilerPath": "D:/Arduino/Arduino15/packages/esp32/tools/esp-rv32/2601/bin/riscv32-esp-elf-g++.exe",
+      "cStandard": "c17",
+      "cppStandard": "c++17",
+      "intelliSenseMode": "windows-gcc-x64",
+      "includePath": [
+        "${workspaceFolder}",
+        "${workspaceFolder}/**",
+        "D:/Arduino/Arduino15/packages/esp32/hardware/esp32/3.3.8/cores/esp32",
+        "D:/Arduino/Arduino15/packages/esp32/hardware/esp32/3.3.8/variants/esp32c3",
+        "D:/Arduino/Arduino15/packages/esp32/hardware/esp32/3.3.8/libraries/**",
+        "D:/Arduino/Arduino15/packages/esp32/tools/esp32c3-libs/3.3.8/**",
+        "D:/Arduino/Arduino15/packages/esp32/tools/esp32-libs/3.3.8/**",
+        "D:/Arduino/Arduino15/packages/esp32/tools/esp-rv32/2601/riscv32-esp-elf/include/**",
+        "D:/Arduino/Arduino15/packages/esp32/tools/esp-rv32/2601/lib/gcc/riscv32-esp-elf/14.2.0/include/**",
+        "D:/Arduino/Arduino15/packages/esp32/tools/esp-rv32/2601/lib/gcc/riscv32-esp-elf/14.2.0/include-fixed/**",
+        "D:/Arduino/libraries/**"
+      ],
+      "defines": [
+        "ARDUINO=10819",
+        "ARDUINO_ARCH_ESP32",
+        "ARDUINO_BOARD=\"ESP32C3_DEV\"",
+        "ARDUINO_VARIANT=\"esp32c3\"",
+        "ARDUINO_ESP32C3_DEV",
+        "ESP32",
+        "ESP_PLATFORM",
+        "CONFIG_IDF_TARGET_ESP32C3",
+        "SOC_GPIO_PIN_COUNT=22",
+        "F_CPU=160000000L",
+        "USB_SERIAL=1",
+        "USBCDC=1"
+      ],
+      "browse": {
+        "path": [
+          "${workspaceFolder}",
+          "D:/Arduino/Arduino15/packages/esp32/hardware/esp32/3.3.8/cores/esp32",
+          "D:/Arduino/Arduino15/packages/esp32/hardware/esp32/3.3.8/variants/esp32c3",
+          "D:/Arduino/Arduino15/packages/esp32/hardware/esp32/3.3.8/libraries",
+          "D:/Arduino/Arduino15/packages/esp32/tools/esp32c3-libs/3.3.8",
+          "D:/Arduino/Arduino15/packages/esp32/tools/esp32-libs/3.3.8",
+          "D:/Arduino/libraries"
+        ],
+        "limitSymbolsToIncludedHeaders": true
+      }
+    }
+  ],
+  "version": 4
+}
