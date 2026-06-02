@@ -68,7 +68,7 @@ void auto_control_task(void)
             fan_power_set(0);
         }
     }
-    else if (now - last_temp_error_log >= AUTO_LOG_MS)
+    else if (now - last_temp_error_log >= AUTO_LOG_MS && !wifi_is_interactive())
     {
         last_temp_error_log = now;
         Serial.print("DS18B20温度读取失败，原因=");
@@ -99,7 +99,7 @@ void auto_control_task(void)
         lamp_power_set(1);
     }
 
-    if (now - last_auto_log >= AUTO_LOG_MS)
+    if (now - last_auto_log >= AUTO_LOG_MS && !wifi_is_interactive())
     {
         last_auto_log = now;
         Serial.print("自动模式 温度=");
@@ -130,7 +130,16 @@ void setup()
     exti_init();
     display_init();
     display_boot_screen("WiFi连接中...");
+    led_set_state(LED_STATE_WIFI_DISCONNECTED);
     wifi_manager_init();
+    if (wifi_is_connected())
+    {
+        led_set_state(LED_STATE_WIFI_CONNECTED);
+    }
+    else
+    {
+        led_set_state(LED_STATE_WIFI_DISCONNECTED);
+    }
     Serial.println("PCT-100 自动模式启动，光敏mV低灭灯，光敏mV高开灯");
 }
 
@@ -138,7 +147,27 @@ void loop()
 {
     key_task();
     sensor_task();
+    led_task();
     wifi_manager_task();
+
+    /* WiFi 状态同步到万色灯 */
+    {
+        static unsigned long last_led_sync_ms = 0;
+        if (millis() - last_led_sync_ms >= 1000)
+        {
+            last_led_sync_ms = millis();
+            if (wifi_is_connected())
+            {
+                if (led_get_state() != LED_STATE_WIFI_CONNECTED)
+                    led_set_state(LED_STATE_WIFI_CONNECTED);
+            }
+            else
+            {
+                if (led_get_state() == LED_STATE_WIFI_CONNECTED)
+                    led_set_state(LED_STATE_WIFI_DISCONNECTED);
+            }
+        }
+    }
 
     if (key1_int_flag == 1)
     {

@@ -1,6 +1,16 @@
 #include "wifi_manager.h"
 #include <WiFi.h>
 #include <Preferences.h>
+#include "led.h"
+
+/* 状态机阶段 */
+enum {
+    PHASE_IDLE,
+    PHASE_SCANNING,
+    PHASE_SELECTING,
+    PHASE_GETTING_PASS,
+    PHASE_CONNECTING,
+};
 
 static char saved_ssid[33];
 static char saved_pass[65];
@@ -8,6 +18,16 @@ static char ip_str[16];
 static uint8_t connected = 0;
 static uint8_t has_credentials = 0;
 static unsigned long last_reconnect_ms = 0;
+
+static uint8_t phase = PHASE_IDLE;
+static unsigned long connect_start_ms = 0;
+static char serial_buf[65];
+static uint8_t serial_idx = 0;
+static String pending_ssid;
+static String pending_pass;
+static int scan_count = 0;
+
+/* ---- 内部辅助 ---- */
 
 static void wifi_event_handler(WiFiEvent_t event)
 {
@@ -17,6 +37,7 @@ static void wifi_event_handler(WiFiEvent_t event)
             strncpy(ip_str, WiFi.localIP().toString().c_str(), sizeof(ip_str) - 1);
             ip_str[sizeof(ip_str) - 1] = '\0';
             connected = 1;
+            led_set_state(LED_STATE_WIFI_CONNECTED);
             Serial.print("WiFi已连接，IP: ");
             Serial.println(ip_str);
             Serial.println("串口命令: delete - 删除已记忆的WiFi凭据, scan - 重新扫描选网");
@@ -25,6 +46,7 @@ static void wifi_event_handler(WiFiEvent_t event)
         case ARDUINO_EVENT_WIFI_STA_DISCONNECTED:
             connected = 0;
             ip_str[0] = '\0';
+            led_set_state(LED_STATE_WIFI_DISCONNECTED);
             Serial.println("WiFi已断开");
             break;
 
@@ -76,106 +98,145 @@ static void forget_credentials(void)
     WiFi.disconnect(true);
     connected = 0;
     ip_str[0] = '\0';
-    Serial.println("已清除WiFi凭据，下次启动将进入扫描选网模式");
+    phase = PHASE_IDLE;
+    led_set_state(LED_STATE_WIFI_DISCONNECTED);
+    Serial.println("已清除WiFi凭据");
 }
 
-static int connect_with_timeout(const char *ssid, const char *pass, unsigned long timeout_ms)
+static void start_connect(const char *ssid, const char *pass)
 {
+    WiFi.disconnect();
+    delay(50);
     WiFi.begin(ssid, pass);
-    unsigned long start = millis();
-    while (WiFi.status() != WL_CONNECTED && millis() - start < timeout_ms)
-    {
-        delay(500);
-        Serial.print(".");
-    }
-    Serial.println();
-    return WiFi.status() == WL_CONNECTED;
+    phase = PHASE_CONNECTING;
+    connect_start_ms = millis();
 }
 
-static void serial_scan_and_connect(void)
+static void start_scan(void)
 {
-    while (1)
+    WiFi.scanDelete();
+    WiFi.scanNetworks(true);  /* 异步扫描 */
+    phase = PHASE_SCANNING;
+    Serial.println("正在扫描WiFi网络...");
+}
+
+static void print_scan_list(void)
+{
+    scan_count = WiFi.scanComplete();
+    if (scan_count <= 0)
     {
-        Serial.println("正在扫描WiFi网络...");
-        int n = WiFi.scanNetworks();
-        if (n <= 0)
-        {
-            Serial.println("未发现WiFi网络，60s后重试");
-            return;
-        }
-
-        Serial.println("发现的WiFi网络:");
-        for (int i = 0; i < n; i++)
-        {
-            Serial.print(i + 1);
-            Serial.print(". ");
-            Serial.print(WiFi.SSID(i));
-            Serial.print(" (");
-            Serial.print(WiFi.RSSI(i));
-            Serial.print("dBm) ");
-            Serial.println(WiFi.encryptionType(i) == WIFI_AUTH_OPEN ? "[开放]" : "[加密]");
-        }
-
-        Serial.print("请选择WiFi (1-");
-        Serial.print(n);
-        Serial.println(", r-刷新):");
-
-        while (!Serial.available()) { delay(100); }
-        String input = Serial.readStringUntil('\n');
-        input.trim();
-
-        if (input == "r" || input == "R")
-        {
-            WiFi.scanDelete();
-            Serial.println("--- 刷新 ---");
-            continue;
-        }
-
-        int choice = input.toInt();
-        if (choice < 1 || choice > n)
-        {
-            Serial.println("选择无效，请重新选择");
-            WiFi.scanDelete();
-            continue;
-        }
-
-        String chosen_ssid = WiFi.SSID(choice - 1);
-
-        Serial.print("已选择: ");
-        Serial.println(chosen_ssid);
-        Serial.println("请输入密码 (开放网络直接回车):");
-
-        while (!Serial.available()) { delay(100); }
-        String password = Serial.readStringUntil('\n');
-        password.trim();
-
-        Serial.print("正在连接 ");
-        Serial.print(chosen_ssid);
-        Serial.print(" ...");
-
-        if (connect_with_timeout(chosen_ssid.c_str(), password.c_str(), WIFI_CONNECT_TIMEOUT_MS))
-        {
-            Serial.println("\n连接成功!");
-            save_credentials(chosen_ssid.c_str(), password.c_str());
-        }
-        else
-        {
-            Serial.println("\n连接失败，请检查密码");
-        }
-
-        WiFi.scanDelete();
+        Serial.println("未发现WiFi网络");
+        phase = PHASE_IDLE;
+        last_reconnect_ms = millis();
         return;
     }
+
+    Serial.println("发现的WiFi网络:");
+    for (int i = 0; i < scan_count; i++)
+    {
+        Serial.print(i + 1);
+        Serial.print(". ");
+        Serial.print(WiFi.SSID(i));
+        Serial.print(" (");
+        Serial.print(WiFi.RSSI(i));
+        Serial.print("dBm) ");
+        Serial.println(WiFi.encryptionType(i) == WIFI_AUTH_OPEN ? "[开放]" : "[加密]");
+    }
+    Serial.print("请选择WiFi (1-");
+    Serial.print(scan_count);
+    Serial.println(", r-刷新):");
+    phase = PHASE_SELECTING;
 }
+
+static void handle_select(const char *input)
+{
+    if (input[0] == 'r' || input[0] == 'R')
+    {
+        WiFi.scanDelete();
+        Serial.println("--- 刷新 ---");
+        start_scan();
+        return;
+    }
+
+    int choice = atoi(input);
+    if (choice < 1 || choice > scan_count)
+    {
+        Serial.println("选择无效，请重新选择:");
+        return;
+    }
+
+    pending_ssid = WiFi.SSID(choice - 1);
+    WiFi.scanDelete();
+    Serial.print("已选择: ");
+    Serial.println(pending_ssid);
+    Serial.println("请输入密码 (开放网络直接回车):");
+    phase = PHASE_GETTING_PASS;
+}
+
+static void handle_password(const char *input)
+{
+    pending_pass = String(input);
+    pending_pass.trim();
+
+    Serial.print("正在连接 ");
+    Serial.print(pending_ssid);
+    Serial.print(" ...");
+    start_connect(pending_ssid.c_str(), pending_pass.c_str());
+}
+
+static void process_serial_line(const char *line)
+{
+    String cmd = String(line);
+    cmd.trim();
+    cmd.toLowerCase();
+
+    if (cmd == "delete")
+    {
+        forget_credentials();
+        return;
+    }
+
+    if (cmd == "scan")
+    {
+        WiFi.disconnect(true);
+        connected = 0;
+        ip_str[0] = '\0';
+        led_set_state(LED_STATE_WIFI_DISCONNECTED);
+        start_scan();
+        return;
+    }
+
+    if (phase == PHASE_SELECTING)
+    {
+        handle_select(line);
+        return;
+    }
+
+    if (phase == PHASE_GETTING_PASS)
+    {
+        handle_password(line);
+        return;
+    }
+
+    if (cmd.length() > 0)
+    {
+        Serial.print("未知命令: ");
+        Serial.println(cmd);
+        Serial.println("可用命令: delete - 删除已记忆的WiFi凭据, scan - 重新扫描选网");
+    }
+}
+
+/* ---- 公开接口 ---- */
 
 void wifi_manager_init(void)
 {
     ip_str[0] = '\0';
     connected = 0;
+    phase = PHASE_IDLE;
+    serial_idx = 0;
 
     WiFi.mode(WIFI_STA);
     WiFi.onEvent(wifi_event_handler);
-
     load_credentials();
 
     if (has_credentials)
@@ -183,81 +244,109 @@ void wifi_manager_init(void)
         Serial.print("正在连接WiFi: ");
         Serial.print(saved_ssid);
         Serial.print(" ...");
-
-        if (connect_with_timeout(saved_ssid, saved_pass, WIFI_CONNECT_TIMEOUT_MS))
-        {
-            Serial.println("连接成功!");
-        }
-        else
-        {
-            Serial.println("连接失败，切换为扫描选网模式");
-            delay(1000);
-            serial_scan_and_connect();
-        }
+        start_connect(saved_ssid, saved_pass);
     }
     else
     {
         Serial.println("无WiFi凭据，进入扫描选网模式");
-        serial_scan_and_connect();
+        start_scan();
     }
 }
 
 void wifi_manager_task(void)
 {
-    /* 串口命令 */
-    if (Serial.available())
-    {
-        String cmd = Serial.readStringUntil('\n');
-        cmd.trim();
-        cmd.toLowerCase();
-        if (cmd == "delete")
-        {
-            forget_credentials();
-            return;
-        }
-        if (cmd == "scan")
-        {
-            WiFi.disconnect(true);
-            connected = 0;
-            ip_str[0] = '\0';
-            serial_scan_and_connect();
-            return;
-        }
-        if (cmd.length() > 0)
-        {
-            Serial.print("未知命令: ");
-            Serial.println(cmd);
-            Serial.println("可用命令: delete - 删除已记忆的WiFi凭据, scan - 重新扫描选网");
-        }
-    }
-
     unsigned long now = millis();
 
-    if (!connected && has_credentials && now - last_reconnect_ms >= WIFI_RECONNECT_MS)
+    /* 串口输入收集（非阻塞） */
+    while (Serial.available())
     {
-        last_reconnect_ms = now;
-        Serial.print("尝试重连WiFi: ");
-        Serial.print(saved_ssid);
-        Serial.print(" ...");
-        if (connect_with_timeout(saved_ssid, saved_pass, WIFI_CONNECT_TIMEOUT_MS))
+        char c = Serial.read();
+        if (c == '\n' || c == '\r')
         {
-            Serial.println("重连成功!");
+            if (serial_idx > 0)
+            {
+                serial_buf[serial_idx] = '\0';
+                process_serial_line(serial_buf);
+                serial_idx = 0;
+            }
         }
-        else
+        else if (serial_idx < (int)sizeof(serial_buf) - 1 && c >= ' ' && c <= '~')
         {
-            Serial.println("重连失败");
+            serial_buf[serial_idx++] = c;
         }
     }
-    else if (!connected && !has_credentials && now - last_reconnect_ms >= 60000)
+
+    /* 状态机 */
+    switch (phase)
     {
-        last_reconnect_ms = now;
-        serial_scan_and_connect();
+        case PHASE_SCANNING:
+            if (WiFi.scanComplete() >= 0)
+            {
+                print_scan_list();
+            }
+            break;
+
+        case PHASE_CONNECTING:
+            if (WiFi.status() == WL_CONNECTED)
+            {
+                phase = PHASE_IDLE;
+                if (pending_ssid.length() > 0)
+                {
+                    Serial.println("\n连接成功!");
+                    save_credentials(pending_ssid.c_str(), pending_pass.c_str());
+                    pending_ssid = "";
+                    pending_pass = "";
+                }
+                else
+                {
+                    Serial.println("连接成功!");
+                }
+            }
+            else if (now - connect_start_ms >= WIFI_CONNECT_TIMEOUT_MS)
+            {
+                Serial.println("\n连接失败，切换为扫描选网模式");
+                pending_ssid = "";
+                pending_pass = "";
+                phase = PHASE_IDLE;
+                if (has_credentials)
+                {
+                    /* 凭据连接失败，清除旧凭据并扫描 */
+                    has_credentials = 0;
+                }
+                start_scan();
+            }
+            break;
+
+        case PHASE_IDLE:
+            /* 断网重连 */
+            if (!connected && has_credentials && now - last_reconnect_ms >= WIFI_RECONNECT_MS)
+            {
+                last_reconnect_ms = now;
+                Serial.print("尝试重连WiFi: ");
+                Serial.print(saved_ssid);
+                Serial.print(" ...");
+                start_connect(saved_ssid, saved_pass);
+            }
+            else if (!connected && !has_credentials && now - last_reconnect_ms >= 60000)
+            {
+                last_reconnect_ms = now;
+                start_scan();
+            }
+            break;
+
+        default:
+            break;
     }
 }
 
 uint8_t wifi_is_connected(void)
 {
     return connected;
+}
+
+uint8_t wifi_is_interactive(void)
+{
+    return (phase == PHASE_SELECTING || phase == PHASE_GETTING_PASS);
 }
 
 const char* wifi_get_ip_str(void)
