@@ -30,6 +30,7 @@ void display_boot_screen(const char *status)
 
 void display_update(float temperature_c, uint8_t temp_valid,
                     float light_lux, float light_threshold_lx,
+                    float temp_threshold_c,
                     uint8_t main_on, uint8_t lamp_on,
                     uint8_t fan_on, uint8_t auto_mode,
                     uint8_t wifi_connected, const char *wifi_ip)
@@ -46,7 +47,7 @@ void display_update(float temperature_c, uint8_t temp_valid,
     u8g2.print("总闸:");
     u8g2.print(main_on ? "ON" : "OFF");
 
-    /* 第二行：光照 lux */
+    /* 第二行：光照 lux + 阈值 */
     u8g2.setCursor(0, 24);
     u8g2.print("光照:");
     dtostrf(light_lux, 5, 1, buf);
@@ -56,7 +57,7 @@ void display_update(float temperature_c, uint8_t temp_valid,
     u8g2.print(buf);
     u8g2.print("lx");
 
-    /* 第三行：温度 */
+    /* 第三行：温度 + 动态阈值 */
     u8g2.setCursor(0, 36);
     u8g2.print("温度:");
     if (temp_valid)
@@ -68,7 +69,9 @@ void display_update(float temperature_c, uint8_t temp_valid,
     {
         u8g2.print("--.-");
     }
-    u8g2.print("/30.0");
+    u8g2.print("/");
+    dtostrf(temp_threshold_c, 4, 1, buf);
+    u8g2.print(buf);
     u8g2.print("\260C");
 
     /* 第四行：灯光 + 风扇 */

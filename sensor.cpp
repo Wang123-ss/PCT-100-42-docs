@@ -239,3 +239,14 @@ float sensor_light_mv_to_lux(uint32_t light_mv)
 
     return (float)sq / 30000.0f;
 }
+
+/* lux → mV 反向换算 */
+uint32_t sensor_light_lux_to_mv(float lux)
+{
+    if (lux <= 0.0f) return 3100;  /* 最暗 → 最高 mV */
+    uint32_t sq = (uint32_t)(lux * 30000.0f);
+    uint16_t inv = (uint16_t)sqrt(sq);
+    if (inv > 4095) inv = 4095;
+    uint16_t raw = 4095 - inv;
+    return (uint32_t)raw * 3100 / 4095;
+}

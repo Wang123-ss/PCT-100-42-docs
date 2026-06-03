@@ -1,0 +1,10 @@
+{
+  "name": "PCT-100-42",
+  "version": "2.0.0",
+  "description": "PCT-100 ESP32-C3 MQTT IoT 控制器",
+  "dependencies": {
+    "knolleary/PubSubClient": "^2.8",
+    "bblanchon/ArduinoJson": "^7.0",
+    "olikraus/U8g2": "^2.34"
+  }
+}

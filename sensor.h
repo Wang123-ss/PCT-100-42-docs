@@ -21,5 +21,6 @@ uint8_t sensor_temperature_valid(void);
 uint8_t sensor_temperature_error(void);
 uint32_t sensor_get_light_mv(void);
 float sensor_light_mv_to_lux(uint32_t light_mv);
+uint32_t sensor_light_lux_to_mv(float lux);
 
 #endif

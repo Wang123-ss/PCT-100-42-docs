@@ -21,8 +21,6 @@ static unsigned long last_reconnect_ms = 0;
 
 static uint8_t phase = PHASE_IDLE;
 static unsigned long connect_start_ms = 0;
-static char serial_buf[65];
-static uint8_t serial_idx = 0;
 static String pending_ssid;
 static String pending_pass;
 static int scan_count = 0;
@@ -184,7 +182,7 @@ static void handle_password(const char *input)
     start_connect(pending_ssid.c_str(), pending_pass.c_str());
 }
 
-static void process_serial_line(const char *line)
+void wifi_manager_process_line(const char *line)
 {
     String cmd = String(line);
     cmd.trim();
@@ -218,12 +216,7 @@ static void process_serial_line(const char *line)
         return;
     }
 
-    if (cmd.length() > 0)
-    {
-        Serial.print("未知命令: ");
-        Serial.println(cmd);
-        Serial.println("可用命令: delete - 删除已记忆的WiFi凭据, scan - 重新扫描选网");
-    }
+    /* 不再打印"未知命令"，交给上层统一处理 */
 }
 
 /* ---- 公开接口 ---- */
@@ -233,7 +226,6 @@ void wifi_manager_init(void)
     ip_str[0] = '\0';
     connected = 0;
     phase = PHASE_IDLE;
-    serial_idx = 0;
 
     WiFi.mode(WIFI_STA);
     WiFi.onEvent(wifi_event_handler);
@@ -256,25 +248,6 @@ void wifi_manager_init(void)
 void wifi_manager_task(void)
 {
     unsigned long now = millis();
-
-    /* 串口输入收集（非阻塞） */
-    while (Serial.available())
-    {
-        char c = Serial.read();
-        if (c == '\n' || c == '\r')
-        {
-            if (serial_idx > 0)
-            {
-                serial_buf[serial_idx] = '\0';
-                process_serial_line(serial_buf);
-                serial_idx = 0;
-            }
-        }
-        else if (serial_idx < (int)sizeof(serial_buf) - 1 && c >= ' ' && c <= '~')
-        {
-            serial_buf[serial_idx++] = c;
-        }
-    }
 
     /* 状态机 */
     switch (phase)

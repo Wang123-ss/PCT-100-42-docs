@@ -10,6 +10,7 @@ void display_init(void);
 void display_boot_screen(const char *status);
 void display_update(float temperature_c, uint8_t temp_valid,
                     float light_lux, float light_threshold_lx,
+                    float temp_threshold_c,
                     uint8_t main_on, uint8_t lamp_on,
                     uint8_t fan_on, uint8_t auto_mode,
                     uint8_t wifi_connected, const char *wifi_ip);
