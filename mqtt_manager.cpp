@@ -113,6 +113,9 @@ void mqtt_manager_init(void)
     mqtt_load_config();
     build_topics();
 
+    /* 设置 TCP 超时，避免 MQTT 连接时长时间阻塞主循环 */
+    wifi_client.setTimeout(5);
+
     Serial.println("[MQTT] 模块初始化完成");
     Serial.print("[MQTT] Broker: ");
     Serial.println(cfg.broker);
@@ -138,8 +141,8 @@ void mqtt_manager_task(void)
             now - last_reconnect_ms >= MQTT_RECONNECT_MS &&
             !connecting)
         {
-            last_reconnect_ms = now;
             mqtt_do_connect();
+            last_reconnect_ms = millis();  /* 在连接尝试之后重置计时 */
         }
         return;
     }
