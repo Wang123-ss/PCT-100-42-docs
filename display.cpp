@@ -20,7 +20,7 @@ void display_boot_screen(const char *status)
     u8g2.clearBuffer();
 
     u8g2.setCursor(0, 20);
-    u8g2.print("PCT-100 V1.3");
+    u8g2.print("PCT-100 V2.0");
 
     u8g2.setCursor(0, 44);
     u8g2.print(status != NULL ? status : "启动中...");
@@ -33,7 +33,8 @@ void display_update(float temperature_c, uint8_t temp_valid,
                     float temp_threshold_c,
                     uint8_t main_on, uint8_t lamp_on,
                     uint8_t fan_on, uint8_t auto_mode,
-                    uint8_t wifi_connected, const char *wifi_ip)
+                    uint8_t wifi_connected, const char *wifi_ip,
+                    uint8_t mqtt_connected)
 {
     char buf[16];
 
@@ -41,9 +42,8 @@ void display_update(float temperature_c, uint8_t temp_valid,
 
     /* 第一行：模式 + 总闸 */
     u8g2.setCursor(0, 12);
-    u8g2.print("模式:");
     u8g2.print(auto_mode ? "自动" : "手动");
-    u8g2.setCursor(72, 12);
+    u8g2.setCursor(60, 12);
     u8g2.print("总闸:");
     u8g2.print(main_on ? "ON" : "OFF");
 
@@ -77,22 +77,16 @@ void display_update(float temperature_c, uint8_t temp_valid,
     /* 第四行：灯光 + 风扇 */
     u8g2.setCursor(0, 48);
     u8g2.print("灯光:");
-    u8g2.print(lamp_on ? "ON" : "OFF");
-    u8g2.setCursor(72, 48);
+    u8g2.print(lamp_on ? "ON " : "OFF");
     u8g2.print("风扇:");
     u8g2.print(fan_on ? "ON" : "OFF");
 
-    /* 第五行：WiFi 状态 */
+    /* 第五行：WiFi + MQTT 状态 */
     u8g2.setCursor(0, 60);
-    u8g2.print("WiFi:");
-    if (wifi_connected && wifi_ip != NULL && wifi_ip[0] != '\0')
-    {
-        u8g2.print(wifi_ip);
-    }
-    else
-    {
-        u8g2.print("未连接");
-    }
+    u8g2.print("W:");
+    u8g2.print(wifi_connected ? "OK" : "--");
+    u8g2.print(" M:");
+    u8g2.print(mqtt_connected ? "OK" : "--");
 
     u8g2.sendBuffer();
 }

@@ -10,6 +10,7 @@ static PubSubClient mqtt_client(wifi_client);
 static MqttConfig cfg;
 static uint8_t mqtt_connected = 0;
 static unsigned long last_reconnect_ms = 0;
+static unsigned long reconnect_backoff = MQTT_RECONNECT_MS;
 static mqtt_control_callback_t control_cb = NULL;
 
 /* 连接状态机 */
@@ -45,6 +46,23 @@ static void mqtt_event_callback(char *topic, byte *payload, unsigned int length)
         {
             control_cb(topic, (const char *)payload, length);
         }
+    }
+}
+
+static const char* mqtt_errstr(int rc)
+{
+    switch (rc)
+    {
+        case -4: return "连接超时(TCP不通或端口错误)";
+        case -3: return "网络错误";
+        case -2: return "无网络";
+        case -1: return "连接超时";
+        case  1: return "协议版本不支持";
+        case  2: return "ClientID被拒绝(可能重复ID)";
+        case  3: return "服务器不可用";
+        case  4: return "用户名或密码错误";
+        case  5: return "未授权";
+        default: return "未知错误";
     }
 }
 
@@ -84,6 +102,7 @@ static void mqtt_do_connect(void)
     {
         mqtt_connected = 1;
         connecting = 0;
+        reconnect_backoff = MQTT_RECONNECT_MS;  /* 连接成功，重置退避 */
         Serial.println(" 成功!");
 
         /* 订阅命令主题 */
@@ -96,7 +115,10 @@ static void mqtt_do_connect(void)
         connecting = 0;
         int state = mqtt_client.state();
         Serial.print(" 失败, rc=");
-        Serial.println(state);
+        Serial.print(state);
+        Serial.print(" (");
+        Serial.print(mqtt_errstr(state));
+        Serial.println(")");
     }
 }
 
@@ -126,6 +148,20 @@ void mqtt_manager_init(void)
     Serial.print("[MQTT] 命令主题: ");
     Serial.println(topic_command);
 
+    /* 警告：使用默认 device_id */
+    if (strcmp(cfg.device_id, MQTT_DEFAULT_DEVICE_ID) == 0)
+    {
+        Serial.println("========================================");
+        Serial.println("!! 警告：正在使用默认 Device ID !!");
+        Serial.print  ("!! ");
+        Serial.println(MQTT_DEFAULT_DEVICE_ID);
+        Serial.println("!! 请通过串口设置为唯一序列号:");
+        Serial.println("!!   mqtt_set devid <你的唯一ID>");
+        Serial.println("!!   mqtt_save");
+        Serial.println("!! 多设备使用相同ID会导致互相抢占!");
+        Serial.println("========================================");
+    }
+
     /* 分配足够大的缓冲区，避免 JSON payload 截断 */
     mqtt_client.setBufferSize(512);
 }
@@ -138,11 +174,25 @@ void mqtt_manager_task(void)
     if (!mqtt_connected)
     {
         if (wifi_is_connected() &&
-            now - last_reconnect_ms >= MQTT_RECONNECT_MS &&
+            now - last_reconnect_ms >= reconnect_backoff &&
             !connecting)
         {
             mqtt_do_connect();
             last_reconnect_ms = millis();  /* 在连接尝试之后重置计时 */
+
+            if (!mqtt_connected)
+            {
+                /* 指数退避：每次失败翻倍，上限 MQTT_RECONNECT_MAX_MS */
+                if (reconnect_backoff < MQTT_RECONNECT_MAX_MS)
+                {
+                    reconnect_backoff *= 2;
+                    if (reconnect_backoff > MQTT_RECONNECT_MAX_MS)
+                        reconnect_backoff = MQTT_RECONNECT_MAX_MS;
+                }
+                Serial.print("[MQTT] 下次重连等待 ");
+                Serial.print(reconnect_backoff / 1000);
+                Serial.println("s");
+            }
         }
         return;
     }

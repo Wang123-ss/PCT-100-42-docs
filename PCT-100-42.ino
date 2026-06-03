@@ -149,11 +149,19 @@ void auto_control_task(void)
 
 /* ---- MQTT 控制回调 ---- */
 
+/* 防抖：防止服务器因多设备ID冲突等原因快速下发矛盾指令 */
+#define MODE_DEBOUNCE_MS  3000   /* 模式切换最小间隔 */
+#define RELAY_DEBOUNCE_MS 1000   /* 继电器切换最小间隔 */
+
 static void on_mqtt_command(const char *topic, const char *payload, unsigned int length)
 {
+    static unsigned long last_mode_cmd_ms = 0;
+    static unsigned long last_relay_cmd_ms = 0;
+
     if (!protocol_parse_command(payload)) return;
 
     const char *cmd = protocol_get_cmd();
+    unsigned long now = millis();
 
     /* set_relay: relay=3灯光, relay=4风机 */
     if (strcmp(cmd, "set_relay") == 0)
@@ -161,14 +169,24 @@ static void on_mqtt_command(const char *topic, const char *payload, unsigned int
         int relay_num = protocol_get_relay_num();
         uint8_t val = protocol_get_value_bool();
 
+        /* 同一继电器短时间内不重复执行 */
+        if (now - last_relay_cmd_ms < RELAY_DEBOUNCE_MS)
+        {
+            Serial.println("[MQTT] set_relay 忽略(防抖)");
+            return;
+        }
+        last_relay_cmd_ms = now;
+
         if (relay_num == 3)
         {
+            if (lamp_power_get_state() == val) return;  /* 已在目标状态 */
             lamp_power_set(val);
             Serial.print("[MQTT] 灯光 -> ");
             Serial.println(val ? "开" : "关");
         }
         else if (relay_num == 4)
         {
+            if (fan_power_get_state() == val) return;   /* 已在目标状态 */
             fan_power_set(val);
             Serial.print("[MQTT] 风机 -> ");
             Serial.println(val ? "开" : "关");
@@ -185,6 +203,15 @@ static void on_mqtt_command(const char *topic, const char *payload, unsigned int
     if (strcmp(cmd, "set_mode") == 0)
     {
         const char *mode = protocol_get_mode_str();
+
+        /* 模式切换防抖 */
+        if (now - last_mode_cmd_ms < MODE_DEBOUNCE_MS)
+        {
+            Serial.println("[MQTT] set_mode 忽略(防抖)");
+            return;
+        }
+        last_mode_cmd_ms = now;
+
         if (strcmp(mode, "auto") == 0)
         {
             if (system_mode != MODE_AUTO) enter_auto_mode();
@@ -488,7 +515,8 @@ void loop()
                            key1_state == KEY_PRESSED,
                            lamp_power_get_state(), fan_power_get_state(),
                            system_mode == MODE_AUTO,
-                           wifi_is_connected(), wifi_get_ip_str());
+                           wifi_is_connected(), wifi_get_ip_str(),
+                           mqtt_is_connected());
             last_display_ms = millis();
         }
     }
