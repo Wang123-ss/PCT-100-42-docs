@@ -13,7 +13,6 @@ void display_update(float temperature_c, uint8_t temp_valid,
                     float temp_threshold_c,
                     uint8_t main_on, uint8_t lamp_on,
                     uint8_t fan_on, uint8_t auto_mode,
-                    uint8_t wifi_connected, const char *wifi_ip,
-                    uint8_t mqtt_connected);
+                    uint8_t wifi_connected, const char *wifi_ip);
 
 #endif

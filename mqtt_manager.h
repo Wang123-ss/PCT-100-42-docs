@@ -13,9 +13,9 @@
 #define MQTT_DEFAULT_DEVICE_ID  "PCT_100_999"
 
 /* MQTT 重连间隔 (ms) — 指数退避起点 */
-#define MQTT_RECONNECT_MS       5000
+#define MQTT_RECONNECT_MS       2000
 /* MQTT 重连最大间隔 (ms) — 指数退避上限 */
-#define MQTT_RECONNECT_MAX_MS   120000
+#define MQTT_RECONNECT_MAX_MS   60000
 /* MQTT 状态上报间隔 (ms) */
 #define MQTT_REPORT_INTERVAL_MS 5000
 

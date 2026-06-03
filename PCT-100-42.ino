@@ -14,8 +14,8 @@
 #define MODE_AUTO   1
 
 /* 动态阈值（可从远程 set_threshold 或串口修改） */
-static float   g_temp_threshold  = 40.0f;
-static float   g_light_threshold = 320.0f;  /* lux */
+static float   g_temp_threshold  = 30.0f;
+static float   g_light_threshold = 114.0f;  /* lux */
 
 /* 自动控制用的实际阈值 */
 #define FAN_ON_TEMP_C    30.0f
@@ -515,8 +515,7 @@ void loop()
                            key1_state == KEY_PRESSED,
                            lamp_power_get_state(), fan_power_get_state(),
                            system_mode == MODE_AUTO,
-                           wifi_is_connected(), wifi_get_ip_str(),
-                           mqtt_is_connected());
+                           wifi_is_connected(), wifi_get_ip_str());
             last_display_ms = millis();
         }
     }

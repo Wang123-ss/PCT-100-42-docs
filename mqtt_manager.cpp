@@ -75,7 +75,6 @@ static void mqtt_do_connect(void)
 
     /* 先彻底断开旧连接，确保干净状态 */
     mqtt_client.disconnect();
-    delay(50);
     wifi_client.stop();
 
     /* 重新构建主题（device_id 可能已变更） */
@@ -136,7 +135,7 @@ void mqtt_manager_init(void)
     build_topics();
 
     /* 设置 TCP 超时，避免 MQTT 连接时长时间阻塞主循环 */
-    wifi_client.setTimeout(5);
+    wifi_client.setTimeout(3);
 
     Serial.println("[MQTT] 模块初始化完成");
     Serial.print("[MQTT] Broker: ");
@@ -338,11 +337,11 @@ void mqtt_apply_config(void)
 {
     /* 断开当前连接，彻底清理后使用新配置重连 */
     mqtt_client.disconnect();
-    delay(100);
     wifi_client.stop();           /* 彻底关闭 TCP 连接 */
     mqtt_connected = 0;
     connecting = 0;
     last_reconnect_ms = 0;
+    reconnect_backoff = MQTT_RECONNECT_MS;  /* 重置退避，确保立即尝试重连 */
 
     /* 使用新 device_id 重建主题 */
     build_topics();
